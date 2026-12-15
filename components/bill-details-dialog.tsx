@@ -90,7 +90,7 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
 
   return (
     <Dialog open onOpenChange={(open) => !open && !cancelling && onClose()}>
-      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             <div>
@@ -119,7 +119,7 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
                   <AlertDialogTitle>Cancel bill {bill.billNumber}?</AlertDialogTitle>
                   <AlertDialogDescription>The bill stays in your history and its outstanding balance is cleared.</AlertDialogDescription>
                 </AlertDialogHeader>
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
                   <Label htmlFor="bill-cancellation-reason">Cancellation reason</Label>
                   <Textarea id="bill-cancellation-reason" maxLength={500} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} />
                 </div>
@@ -134,17 +134,17 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
           )}
         </div>
         <div className="space-y-6">
-          {bill.notes && <p className="whitespace-pre-wrap text-sm">{bill.notes}</p>}
+          {bill.notes && <p className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{bill.notes}</p>}
           {/* Header Information */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
+          <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Building className="w-5 h-5" />
                   Bill To
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2">
+              <CardContent className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
                 <p className="font-semibold text-lg">
                   {bill.companyName || bill.buyerPO?.quotation?.companyName || "—"}
                 </p>
@@ -155,53 +155,53 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
                     {companyContact}
                   </p>
                 )}
-                <div className="flex justify-between text-sm mt-3">
+                <div className="flex items-start justify-between gap-3 text-sm mt-3">
                   <span className="text-muted-foreground">PO Reference:</span>
-                  <span className="font-medium">{poNumber || "—"}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{poNumber || "—"}</span>
                 </div>
-                <div className="flex justify-between text-sm">
+                <div className="flex items-start justify-between gap-3 text-sm">
                   <span className="text-muted-foreground">Vendor No:</span>
-                  <span className="font-medium">{bill.vendorNo}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{bill.vendorNo}</span>
                 </div>
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Calendar className="w-5 h-5" />
                   Bill Details
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="flex justify-between">
+              <CardContent className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+                <div className="flex items-start justify-between gap-3">
                   <span className="text-muted-foreground">Bill Date:</span>
-                  <span className="font-medium">{formatDate(bill.billDate)}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{formatDate(bill.billDate)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <span className="text-muted-foreground">VAT Reg No:</span>
-                  <span className="font-medium">{bill.vatRegNo}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{bill.vatRegNo}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <span className="text-muted-foreground">Code:</span>
-                  <span className="font-medium">{bill.code}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{bill.code}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <span className="text-muted-foreground">Created By:</span>
-                  <span className="font-medium">{bill.user?.name || "N/A"}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{bill.user?.name || "N/A"}</span>
                 </div>
               </CardContent>
             </Card>
           </div>
 
           {/* Items */}
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Bill Items</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="border rounded-lg overflow-x-auto">
-                <table className="w-full text-sm">
+              <div className="min-w-0 max-w-full overflow-x-auto rounded-lg border">
+                <table className="w-full min-w-[28rem] text-sm">
                   <thead>
                     <tr className="border-b bg-muted/50">
                       <th className="text-left py-3 px-4 font-medium">Description</th>
@@ -215,7 +215,7 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
                       <tr key={item.id} className="border-b">
                         <td className="py-3 px-4">
                           <div>
-                            <p className="font-medium">{item.productDescription}</p>
+                            <p className="font-medium [overflow-wrap:anywhere]">{item.productDescription}</p>
                             {item.productCode && <p className="text-sm text-muted-foreground">{item.productCode}</p>}
                             {item.packagingDescription && (
                               <p className="text-sm text-muted-foreground">
@@ -238,25 +238,25 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
           </Card>
 
           {/* Summary */}
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Bill Summary</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-2 max-w-xs ml-auto">
-                <div className="flex justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <span className="text-muted-foreground">Total Amount:</span>
-                  <span className="font-medium">{formatCurrency(bill.totalAmount)}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{formatCurrency(bill.totalAmount)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <span className="text-muted-foreground">Tax Amount:</span>
-                  <span className="font-medium">{formatCurrency(bill.taxAmount)}</span>
+                  <span className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{formatCurrency(bill.taxAmount)}</span>
                 </div>
-                <div className="flex justify-between border-t pt-2">
+                <div className="flex items-start justify-between gap-3 border-t pt-2">
                   <span className="text-muted-foreground">Amount Paid:</span>
                   <span className="text-green-600 font-medium">{formatCurrency(totalPaid)}</span>
                 </div>
-                <div className="flex justify-between border-t pt-2 font-bold text-lg">
+                <div className="flex items-start justify-between gap-3 border-t pt-2 font-bold text-lg">
                   <span>Due Amount:</span>
                   <span className={bill.dueAmount > 0 ? "text-orange-600" : "text-green-600"}>
                     {formatCurrency(bill.dueAmount)}
@@ -268,7 +268,7 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
 
           {/* Payments */}
           {payments.length > 0 && (
-            <Card>
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle>Payment History</CardTitle>
               </CardHeader>
@@ -276,7 +276,7 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
                 <div className="space-y-3">
                   {payments.map((payment) => (
                     <div key={payment.id} className="border rounded-lg p-4">
-                      <div className="flex justify-between items-center">
+                      <div className="flex items-start justify-between gap-3 [overflow-wrap:anywhere]">
                         <div>
                           <p className="font-medium">{formatCurrency(payment.amount)}</p>
                           <p className="text-sm text-muted-foreground">
@@ -293,7 +293,7 @@ export function BillDetailsDialog({ billId, onClose, onAddPayment, canManage }: 
                         </Badge>
                       </div>
                       {payment.notes && (
-                        <p className="text-sm text-muted-foreground mt-2">{payment.notes}</p>
+                        <p className="mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{payment.notes}</p>
                       )}
                     </div>
                   ))}

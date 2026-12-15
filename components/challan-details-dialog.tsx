@@ -83,7 +83,7 @@ export function ChallanDetailsDialog({ id, onClose, onEdit }: {
   const quotation = challan?.buyerPurchaseOrder?.quotation;
   return (
     <Dialog open onOpenChange={(open) => !open && !isLoading && onClose()}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{challan?.challanNumber ?? 'Challan details'}</DialogTitle>
           {poNumber && <DialogDescription>Purchase order {poNumber}</DialogDescription>}
@@ -103,7 +103,7 @@ export function ChallanDetailsDialog({ id, onClose, onEdit }: {
                 </Button>
               )}
             </div>
-            <dl className="grid grid-cols-2 gap-4 text-sm">
+            <dl className="grid grid-cols-2 gap-4 text-sm [overflow-wrap:anywhere]">
               <div><dt className="text-muted-foreground">Company</dt><dd>{challan.companyName || quotation?.companyName || '—'}</dd></div>
               <div><dt className="text-muted-foreground">Delivery address</dt><dd>{challan.deliveryAddress || quotation?.companyAddress || '—'}</dd></div>
               <div><dt className="text-muted-foreground">Dispatch date</dt><dd>{challan.dispatchDate ? format(new Date(challan.dispatchDate), 'PPP') : '—'}</dd></div>

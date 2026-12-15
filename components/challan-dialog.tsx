@@ -28,7 +28,7 @@ export function ChallanDialog(props: ChallanFormProps) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && !submitting.current && onClose()}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{draft ? `Edit ${draft.challanNumber}` : 'Create Challan'}</DialogTitle>
           <DialogDescription>{poNumber ? `Purchase order ${poNumber}` : 'Purchase order details'}</DialogDescription>

@@ -75,7 +75,7 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !isLoading && onOpenChange(next)}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Issue Bill</DialogTitle>
           <DialogDescription>
