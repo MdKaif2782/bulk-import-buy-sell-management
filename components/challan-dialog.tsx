@@ -1,216 +1,189 @@
-"use client"
+'use client';
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
-import { PurchaseOrder, Challan } from "@/types/challan"
-import { Calendar, MapPin, FileText } from "lucide-react"
-import { useState } from "react"
+import { FormEvent, useRef, useState } from 'react';
+import { format } from 'date-fns';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { documentError, useDocumentRequest } from '@/hooks/use-document-request';
+import { useCreateChallanMutation, useGetBPODetailsQuery, useUpdateChallanMutation } from '@/lib/store/api/challanApi';
+import { Challan, PendingBPO } from '@/types/challan';
 
-interface ChallanDialogProps {
-  isOpen: boolean
-  onClose: () => void
-  purchaseOrder: PurchaseOrder | null
-  onSave: (challanData: Omit<Challan, "id" | "challanNumber">) => void
-}
+type ChallanFormProps = {
+  onClose: () => void;
+  onSaved: (id: string) => void;
+} & ({ order: PendingBPO; draft?: never } | { draft: Challan; order?: never });
 
-export function ChallanDialog({ isOpen, onClose, purchaseOrder, onSave }: ChallanDialogProps) {
-  const [formData, setFormData] = useState({
-    vehicleNumber: "",
-    driverName: "",
-    driverPhone: "",
-    notes: "",
-    deliveryDate: purchaseOrder?.deliveryDate || ""
-  })
-
-  if (!purchaseOrder) return null
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    
-    const challanData: Omit<Challan, "id" | "challanNumber"> = {
-      poNumber: purchaseOrder.poNumber,
-      companyName: purchaseOrder.companyName,
-      companyAddress: purchaseOrder.companyAddress,
-      issueDate: new Date().toISOString().split('T')[0],
-      deliveryDate: formData.deliveryDate,
-      status: "draft",
-      items: purchaseOrder.lineItems.map(item => ({
-        ...item,
-        deliveredQuantity: 0
-      })),
-      vehicleNumber: formData.vehicleNumber,
-      driverName: formData.driverName,
-      driverPhone: formData.driverPhone,
-      notes: formData.notes,
-      createdFromPO: purchaseOrder.id
-    }
-
-    onSave(challanData)
-  }
-
-  const calculateTotalItems = () => {
-    return purchaseOrder.lineItems.reduce((sum, item) => sum + item.quantity, 0)
-  }
-
-  const calculateTotalValue = () => {
-    return purchaseOrder.lineItems.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0)
-  }
+export function ChallanDialog(props: ChallanFormProps) {
+  const { order, draft, onClose } = props;
+  const submitting = useRef(false);
+  const { data, isError } = useGetBPODetailsQuery(draft?.buyerPurchaseOrderId ?? '', { skip: !draft });
+  const items = order?.items ?? data?.items;
+  const poNumber = order?.poNumber ?? data?.poNumber;
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+    <Dialog open onOpenChange={(open) => !open && !submitting.current && onClose()}>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create Delivery Challan</DialogTitle>
+          <DialogTitle>{draft ? `Edit ${draft.challanNumber}` : 'Create Challan'}</DialogTitle>
+          <DialogDescription>{poNumber ? `Purchase order ${poNumber}` : 'Purchase order details'}</DialogDescription>
         </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* PO Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="w-5 h-5" />
-                Purchase Order Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label>PO Number</Label>
-                <Input value={purchaseOrder.poNumber} disabled />
-              </div>
-              <div>
-                <Label>Company Name</Label>
-                <Input value={purchaseOrder.companyName} disabled />
-              </div>
-              <div className="md:col-span-2">
-                <Label>Company Address</Label>
-                <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/50">
-                  <MapPin className="w-4 h-4 text-muted-foreground" />
-                  <span className="text-sm">{purchaseOrder.companyAddress}</span>
-                </div>
-              </div>
-              <div>
-                <Label>Total Items</Label>
-                <Input value={calculateTotalItems()} disabled />
-              </div>
-              <div>
-                <Label>Order Value</Label>
-                <Input value={`৳ ${calculateTotalValue().toLocaleString()}`} disabled />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Delivery Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Calendar className="w-5 h-5" />
-                Delivery Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="deliveryDate">Delivery Date *</Label>
-                <Input
-                  id="deliveryDate"
-                  type="date"
-                  value={formData.deliveryDate}
-                  onChange={(e) => setFormData(prev => ({ ...prev, deliveryDate: e.target.value }))}
-                  required
-                />
-              </div>
-              <div>
-                <Label htmlFor="vehicleNumber">Vehicle Number</Label>
-                <Input
-                  id="vehicleNumber"
-                  value={formData.vehicleNumber}
-                  onChange={(e) => setFormData(prev => ({ ...prev, vehicleNumber: e.target.value }))}
-                  placeholder="e.g., DHK-12345"
-                />
-              </div>
-              <div>
-                <Label htmlFor="driverName">Driver Name</Label>
-                <Input
-                  id="driverName"
-                  value={formData.driverName}
-                  onChange={(e) => setFormData(prev => ({ ...prev, driverName: e.target.value }))}
-                  placeholder="Enter driver name"
-                />
-              </div>
-              <div>
-                <Label htmlFor="driverPhone">Driver Phone</Label>
-                <Input
-                  id="driverPhone"
-                  value={formData.driverPhone}
-                  onChange={(e) => setFormData(prev => ({ ...prev, driverPhone: e.target.value }))}
-                  placeholder="Enter driver phone number"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <Label htmlFor="notes">Notes</Label>
-                <Textarea
-                  id="notes"
-                  value={formData.notes}
-                  onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-                  placeholder="Any special instructions or notes for delivery..."
-                  rows={3}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Order Items */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Order Items</CardTitle>
-              <CardDescription>
-                Items to be delivered as per purchase order
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/50">
-                      <th className="text-left py-3 px-4 font-medium">Description</th>
-                      <th className="text-right py-3 px-4 font-medium">Quantity</th>
-                      <th className="text-right py-3 px-4 font-medium">Unit</th>
-                      <th className="text-right py-3 px-4 font-medium">Unit Price</th>
-                      <th className="text-right py-3 px-4 font-medium">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {purchaseOrder.lineItems.map((item) => (
-                      <tr key={item.id} className="border-b">
-                        <td className="py-3 px-4">{item.description}</td>
-                        <td className="py-3 px-4 text-right">{item.quantity}</td>
-                        <td className="py-3 px-4 text-right">{item.unit}</td>
-                        <td className="py-3 px-4 text-right">৳ {item.unitPrice.toLocaleString()}</td>
-                        <td className="py-3 px-4 text-right font-medium">
-                          ৳ {(item.quantity * item.unitPrice).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Action Buttons */}
-          <div className="flex gap-3 justify-end">
-            <Button type="button" variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit">
-              Create Challan
-            </Button>
-          </div>
-        </form>
+        {items ? <ChallanForm {...props} items={items} submitting={submitting} /> : (
+          <p role={isError ? 'alert' : 'status'}>{isError ? 'Unable to load the purchase order.' : 'Loading purchase order…'}</p>
+        )}
       </DialogContent>
     </Dialog>
-  )
+  );
+}
+
+function ChallanForm({ order, draft, onClose, onSaved, items, submitting }: ChallanFormProps & {
+  items: PendingBPO['items'];
+  submitting: { current: boolean };
+}) {
+  const [quantities, setQuantities] = useState<Record<string, string>>(() =>
+    Object.fromEntries((draft?.items ?? []).map((item) => [item.inventoryId, String(item.quantity)])));
+  const [status, setStatus] = useState<'DRAFT' | 'DISPATCHED'>('DRAFT');
+  const [dispatchDate, setDispatchDate] = useState(draft?.dispatchDate ? format(new Date(draft.dispatchDate), 'yyyy-MM-dd') : '');
+  const [deliveryAddress, setDeliveryAddress] = useState(draft?.deliveryAddress ?? '');
+  const [transportDetails, setTransportDetails] = useState(draft?.transportDetails ?? '');
+  const [notes, setNotes] = useState(draft?.notes ?? '');
+  const [createChallan, { isLoading: creating }] = useCreateChallanMutation();
+  const [updateChallan, { isLoading: updating }] = useUpdateChallanMutation();
+  const { requestId } = useDocumentRequest();
+  const busy = creating || updating;
+
+  const rows = items.map((item) => {
+    const reserved = draft?.items?.find((line) => line.inventoryId === item.inventoryId)?.quantity ?? 0;
+    const remaining = (item.remainingQuantity ?? item.orderedQuantity) + reserved;
+    const maximum = status === 'DISPATCHED' ? Math.min(remaining, item.availableQuantity) : remaining;
+    const quantity = quantities[item.inventoryId] ?? '0';
+    return { ...item, remaining, maximum, quantity };
+  });
+  const invalidRows = rows.some(({ quantity, maximum }) => !/^\d*$/.test(quantity) || Number(quantity) > maximum);
+  const selected = rows.filter(({ quantity }) => Number(quantity) > 0)
+    .map(({ inventoryId, quantity }) => ({ inventoryId, quantity: Number(quantity) }));
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (submitting.current || invalidRows || selected.length === 0) return;
+    submitting.current = true;
+
+    const data = {
+      items: selected,
+      dispatchDate: dispatchDate || undefined,
+      deliveryAddress: deliveryAddress.trim(),
+      transportDetails: transportDetails.trim(),
+      notes: notes.trim(),
+    };
+
+    try {
+      let result: Challan;
+      if (draft) {
+        result = await updateChallan({ id: draft.id, data }).unwrap();
+      } else if (order) {
+        const request = { ...data, buyerPurchaseOrderId: order.id, status };
+        result = await createChallan({ ...request, requestId: requestId(request) }).unwrap();
+      } else {
+        return;
+      }
+      toast.success(`Challan ${result.challanNumber} ${draft ? 'updated' : 'created'}.`);
+      onSaved(result.id);
+    } catch (error) {
+      toast.error(documentError(error, 'Failed to save challan.'));
+    } finally {
+      submitting.current = false;
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {!draft && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => setQuantities(Object.fromEntries(rows.map(({ inventoryId, maximum }) => [inventoryId, String(maximum)])))}
+        >
+          Fill available quantities
+        </Button>
+      )}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Product</TableHead>
+            <TableHead>Ordered</TableHead>
+            <TableHead>Dispatched</TableHead>
+            <TableHead>Available stock</TableHead>
+            <TableHead>Challan quantity</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((item) => (
+            <TableRow key={item.inventoryId}>
+              <TableCell><div className="font-medium">{item.productName}</div><div className="text-sm text-muted-foreground">{item.productCode}</div></TableCell>
+              <TableCell>{item.orderedQuantity}</TableCell>
+              <TableCell>{item.dispatchedQuantity ?? '—'}</TableCell>
+              <TableCell>{item.availableQuantity}</TableCell>
+              <TableCell>
+                <Input
+                  className="w-24"
+                  aria-label={`Quantity for ${item.productName}`}
+                  type="number"
+                  min={0}
+                  max={item.maximum}
+                  step={1}
+                  value={item.quantity}
+                  onChange={(event) => setQuantities({ ...quantities, [item.inventoryId]: event.target.value })}
+                />
+                <div className="mt-1 text-xs text-muted-foreground">Max {item.maximum}</div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {invalidRows && <p role="alert" className="text-sm text-destructive">Enter whole quantities within the limits shown.</p>}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="challan-dispatch-date">Dispatch date</Label>
+          <Input id="challan-dispatch-date" type="date" value={dispatchDate} onChange={(event) => setDispatchDate(event.target.value)} />
+        </div>
+        {!draft && (
+          <div className="space-y-2">
+            <Label htmlFor="challan-status">Action</Label>
+            <Select value={status} onValueChange={(value: 'DRAFT' | 'DISPATCHED') => setStatus(value)}>
+              <SelectTrigger id="challan-status"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="DRAFT">Save as draft</SelectItem>
+                <SelectItem value="DISPATCHED">Create and dispatch</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="challan-address">Delivery address</Label>
+          <Input id="challan-address" value={deliveryAddress} onChange={(event) => setDeliveryAddress(event.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="challan-transport">Transport details</Label>
+          <Input id="challan-transport" value={transportDetails} onChange={(event) => setTransportDetails(event.target.value)} />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="challan-notes">Notes</Label>
+        <Textarea id="challan-notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Close</Button>
+        <Button type="submit" disabled={busy || invalidRows || selected.length === 0}>
+          {busy ? 'Saving…' : draft ? 'Save Changes' : status === 'DISPATCHED' ? 'Create and Dispatch' : 'Save Draft'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
 }

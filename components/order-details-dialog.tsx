@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -369,13 +370,25 @@ export function OrderDetailsDialog({
                           </p>
                         </div>
                       </div>
-                      <Button variant="outline" size="sm">
-                        View Bill
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/billing?bill=${encodeURIComponent(bill.id)}`}>View Bill</Link>
                       </Button>
                     </div>
                   ))}
 
-                  {!order.pdfUrl && !order.externalUrl && order.bills.length === 0 && (
+                  {order.challans.map((challan) => (
+                    <div key={challan.id} className="flex items-center justify-between gap-2 rounded-lg border p-4">
+                      <div>
+                        <p className="font-medium">Challan {challan.challanNumber}</p>
+                        <p className="text-sm text-muted-foreground">{challan.status}</p>
+                      </div>
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/challan?challan=${encodeURIComponent(challan.id)}`}>View Challan</Link>
+                      </Button>
+                    </div>
+                  ))}
+
+                  {!order.pdfUrl && !order.externalUrl && order.bills.length === 0 && order.challans.length === 0 && (
                     <div className="text-center py-8 text-muted-foreground">
                       <FileText className="w-12 h-12 mx-auto mb-4" />
                       <p>No documents available for this order</p>

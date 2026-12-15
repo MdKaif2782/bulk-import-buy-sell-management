@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "feat/bill-challan-frontend": false
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",

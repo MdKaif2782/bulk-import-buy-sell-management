@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useGetBillsQuery, useGetBillStatsQuery, useGetRecentBillsQuery, useGetAvailableBuyerPOsQuery } from '@/lib/store/api/billApi';
-import { Bill, BillStats, AvailableBuyerPO } from '@/types/bill';
+import { Bill } from '@/types/bill';
 import { Search, Plus, RefreshCw } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Sidebar } from '@/components/sidebar';
 import { AddPaymentDialog } from '@/components/add-payment';
@@ -16,25 +16,34 @@ import { CreateBillDialog } from '@/components/bill-dialog';
 import { BillStatsCards } from '@/components/bill-stat-card';
 import { RecentBillsTable } from '@/components/recent-bills-table';
 
+import { BillDetailsDialog } from '@/components/bill-details-dialog';
+import { useAuth } from '@/hooks/useAuth';
+
 export default function BillingPage() {
-  const [searchTerm, setSearchTerm] = useState('');
+  const { hasRole } = useAuth();
+  const canManage = hasRole('MANAGER');
+  const [viewingBillId, setViewingBillId] = useState(() => typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('bill') ?? undefined);
+  const [searchTerm, setSearchTerm] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('search') ?? '');
   const [statusFilter, setStatusFilter] = useState<Bill['status'] | 'ALL'>('ALL');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
 
   // Fetch data
-  const { data: billsData, isLoading: billsLoading, refetch: refetchBills } = useGetBillsQuery({
+  const { data: billsData, isFetching: billsLoading, isError: billsError, refetch: refetchBills } = useGetBillsQuery({
     page,
     limit: 10,
-    search: searchTerm || undefined,
+    search: searchTerm.trim() || undefined,
+    sortBy: 'billDate',
+    sortOrder,
     status: statusFilter !== 'ALL' ? statusFilter : undefined,
   });
 
   const { data: stats, isLoading: statsLoading } = useGetBillStatsQuery();
   const { data: recentBills, isLoading: recentLoading } = useGetRecentBillsQuery(5);
-  const { data: availablePOs, isLoading: posLoading } = useGetAvailableBuyerPOsQuery();
+  const { data: availablePOs, refetch: refetchPOs } = useGetAvailableBuyerPOsQuery(undefined, { skip: !canManage });
 
   const handleCreateBill = () => {
     setIsCreateDialogOpen(true);
@@ -47,15 +56,16 @@ export default function BillingPage() {
 
   const handleRefresh = () => {
     refetchBills();
+    if (canManage) refetchPOs();
   };
 
   return (
     <div className="flex min-h-screen bg-background">
       <Sidebar />
       
-      <div className="flex-1 flex flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         
-        <main className="flex-1 p-6 space-y-6">
+        <main className="flex-1 space-y-6 p-4 sm:p-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
@@ -71,14 +81,14 @@ export default function BillingPage() {
                 <RefreshCw className="h-4 w-4" />
                 Refresh
               </Button>
-              <Button
+              {canManage && <Button
                 onClick={handleCreateBill}
                 disabled={!availablePOs || availablePOs.length === 0}
                 className="flex items-center gap-2"
               >
                 <Plus className="h-4 w-4" />
-                Create Bill
-              </Button>
+                Issue Bill
+              </Button>}
             </div>
           </div>
 
@@ -94,15 +104,16 @@ export default function BillingPage() {
                   <Input
                     placeholder="Search bills by number, vendor, or company..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    aria-label="Search bills"
+                    onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
                     className="pl-10"
                   />
                 </div>
                 <Select
                   value={statusFilter}
-                  onValueChange={(value: Bill['status'] | 'ALL') => setStatusFilter(value)}
+                  onValueChange={(value: Bill['status'] | 'ALL') => { setStatusFilter(value); setPage(1); }}
                 >
-                  <SelectTrigger className="w-[180px]">
+                  <SelectTrigger aria-label="Filter bills by status" className="w-[180px]">
                     <SelectValue placeholder="Filter by status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -111,6 +122,14 @@ export default function BillingPage() {
                     <SelectItem value="PARTIALLY_PAID">Partially Paid</SelectItem>
                     <SelectItem value="PAID">Paid</SelectItem>
                     <SelectItem value="OVERDUE">Overdue</SelectItem>
+                    <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={sortOrder} onValueChange={(value: 'asc' | 'desc') => { setSortOrder(value); setPage(1); }}>
+                  <SelectTrigger aria-label="Sort bills by date"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="desc">Newest first</SelectItem>
+                    <SelectItem value="asc">Oldest first</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -135,13 +154,16 @@ export default function BillingPage() {
                   </Card>
                 ))}
               </div>
+            ) : billsError ? (
+              <p role="alert" className="text-sm text-destructive">Unable to load bills.</p>
             ) : billsData?.data && billsData.data.length > 0 ? (
               <div className="space-y-4">
                 {billsData.data.map((bill) => (
                   <BillCard
                     key={bill.id}
                     bill={bill}
-                    onAddPayment={handleAddPayment}
+                    onAddPayment={canManage ? handleAddPayment : undefined}
+                    onView={(bill) => setViewingBillId(bill.id)}
                   />
                 ))}
               </div>
@@ -183,17 +205,29 @@ export default function BillingPage() {
           <RecentBillsTable 
             bills={recentBills} 
             loading={recentLoading}
-            onAddPayment={handleAddPayment}
+            onAddPayment={canManage ? handleAddPayment : undefined}
+            onView={(bill) => setViewingBillId(bill.id)}
           />
         </main>
       </div>
 
       {/* Dialogs */}
-      <CreateBillDialog
+      {canManage && <CreateBillDialog
         open={isCreateDialogOpen}
         onOpenChange={setIsCreateDialogOpen}
         availablePOs={availablePOs || []}
-      />
+        onIssued={(bill) => setViewingBillId(bill.id)}
+      />}
+
+      {viewingBillId && (
+        <BillDetailsDialog
+          key={viewingBillId}
+          billId={viewingBillId}
+          onClose={() => setViewingBillId(undefined)}
+          canManage={canManage}
+          onAddPayment={canManage ? handleAddPayment : undefined}
+        />
+      )}
 
       <AddPaymentDialog
         open={isPaymentDialogOpen}

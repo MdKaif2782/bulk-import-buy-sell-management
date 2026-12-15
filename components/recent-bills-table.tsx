@@ -11,13 +11,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 interface RecentBillsTableProps {
   bills: Bill[] | undefined;
   loading: boolean;
-  onAddPayment: (bill: Bill) => void;
+  onAddPayment?: (bill: Bill) => void;
+  onView: (bill: Bill) => void;
 }
 
 export const RecentBillsTable: React.FC<RecentBillsTableProps> = ({
   bills,
   loading,
   onAddPayment,
+  onView,
 }) => {
   if (loading) {
     return (
@@ -50,6 +52,7 @@ export const RecentBillsTable: React.FC<RecentBillsTableProps> = ({
         return 'default';
       case 'PARTIALLY_PAID':
         return 'secondary';
+      case 'CANCELLED':
       case 'OVERDUE':
         return 'destructive';
       default:
@@ -95,16 +98,17 @@ export const RecentBillsTable: React.FC<RecentBillsTableProps> = ({
                     {bill.status.replace('_', ' ')}
                   </Badge>
                 </TableCell>
-                <TableCell>
-                  <Button
+                <TableCell className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => onView(bill)}>View</Button>
+                  {onAddPayment && bill.status !== 'CANCELLED' && <Button
                     onClick={() => onAddPayment(bill)}
-                    disabled={bill.status === 'PAID'}
+                    disabled={bill.dueAmount <= 0}
                     size="sm"
                     className="flex items-center gap-1"
                   >
                     <Plus className="h-3 w-3" />
                     Payment
-                  </Button>
+                  </Button>}
                 </TableCell>
               </TableRow>
             ))}

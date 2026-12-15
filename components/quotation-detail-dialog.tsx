@@ -1,3 +1,4 @@
+import { apiBaseUrl } from '@/lib/api-base-url';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -77,7 +78,7 @@ export function QuotationDetailsDialog({
   }
 
   const handleDownloadPdf = () => {
-    const pdfUrl = `https://genuine.inovate.it.com/api/quotations/${quotation.id}/pdf`;
+    const pdfUrl = `${apiBaseUrl}/quotations/${quotation.id}/pdf`;
     window.open(pdfUrl, '_blank');
     toast({
       title: "Opening PDF",

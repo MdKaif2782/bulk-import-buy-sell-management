@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { documentError, useDocumentRequest } from '@/hooks/use-document-request';
 import { useAddPaymentMutation } from '@/lib/store/api/billApi';
 import { Bill } from '@/types/bill';
 import { DollarSign, Calendar, Building } from 'lucide-react';
@@ -29,10 +30,12 @@ export const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   const [notes, setNotes] = useState('');
 
   const [addPayment, { isLoading }] = useAddPaymentMutation();
+  const { requestId, resetRequest } = useDocumentRequest();
 
   // Derived: parse amount safely, fallback to 0 if invalid
-  const amount = parseFloat(amountStr) || 0;
-  const isAmountValid = !isNaN(parseFloat(amountStr)) && amount >= 0.01 && amount <= (bill?.dueAmount || 0);
+  const amount = Number(amountStr);
+  const validPrecision = /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(amountStr);
+  const isAmountValid = validPrecision && amount >= 0.01 && amount <= (bill?.dueAmount ?? 0);
   const VALID_METHODS = ['CASH', 'BANK_TRANSFER', 'CHEQUE', 'CARD'] as const;
   const isMethodValid = VALID_METHODS.includes(paymentMethod);
 
@@ -49,18 +52,18 @@ export const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!bill || !bill.id) {
+    if (isLoading) return;
+    if (!bill || bill.status === 'CANCELLED') {
       toast.error('No bill selected');
       return;
     }
 
     // Validate amount
-    const parsedAmount = parseFloat(amountStr);
-    if (isNaN(parsedAmount) || parsedAmount < 0.01) {
+    if (!validPrecision || amount < 0.01) {
       toast.error('Please enter a valid payment amount (minimum 0.01)');
       return;
     }
-    if (parsedAmount > bill.dueAmount) {
+    if (amount > bill.dueAmount) {
       toast.error(`Payment amount cannot exceed due amount (৳${bill.dueAmount.toLocaleString()})`);
       return;
     }
@@ -72,23 +75,19 @@ export const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
     }
 
     const payload = {
-      amount: parsedAmount,
+      amount,
       paymentMethod,
-      reference: reference?.trim() || undefined,
+      reference: reference.trim() || undefined,
+      notes: notes.trim() || undefined,
     };
 
     try {
-      console.log('Submitting payment for bill:', bill.id, payload);
-
       await addPayment({
         id: bill.id,
-        data: payload,
+        data: { ...payload, requestId: requestId({ id: bill.id, ...payload }) },
       }).unwrap();
 
-      // Open PDF in new tab
-      const pdfUrl = `https://genuine.inovate.it.com/api/bills/${bill.id}/pdf`;
-      window.open(pdfUrl, '_blank');
-
+      resetRequest();
       toast.success('Payment recorded successfully!');
 
       // Reset form and close dialog
@@ -97,14 +96,13 @@ export const AddPaymentDialog: React.FC<AddPaymentDialogProps> = ({
       setReference('');
       setNotes('');
       onOpenChange(false);
-    } catch (error: any) {
-      console.error('Failed to add payment:', error);
-      const msg = error?.data?.message;
-      toast.error(Array.isArray(msg) ? msg.join(', ') : msg || 'Failed to add payment');
+    } catch (error) {
+      toast.error(documentError(error, 'Failed to add payment.'));
     }
   };
 
   const handleOpenChange = (newOpen: boolean) => {
+    if (isLoading) return;
     if (!newOpen) {
       // Reset form when closing
       setAmountStr('');

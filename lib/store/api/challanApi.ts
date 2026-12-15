@@ -4,6 +4,7 @@ import {
   PendingBPO,
   DispatchSummary,
   CreateChallanDto,
+  UpdateChallanDto,
   UpdateChallanStatusDto,
   DispatchBPODto,
   GetChallansQueryParams,
@@ -20,6 +21,7 @@ export const challanApi = baseApi.injectEndpoints({
         url: '/challans/pending-bpos',
         method: 'GET',
       }),
+      providesTags: ['Challan'],
     }),
 
     // Get dispatch summary
@@ -28,11 +30,12 @@ export const challanApi = baseApi.injectEndpoints({
         url: '/challans/dispatch-summary',
         method: 'GET',
       }),
+      providesTags: ['Challan'],
     }),
 
     // Get all challans with filters
     getAllChallans: builder.query<
-      Challan[],
+      PaginatedResponse<Challan> | Challan[],
       GetChallansQueryParams
     >({
       query: (params) => ({
@@ -45,8 +48,11 @@ export const challanApi = baseApi.injectEndpoints({
           search: params.search,
           startDate: params.startDate,
           endDate: params.endDate,
+          sortBy: params.sortBy,
+          sortOrder: params.sortOrder,
         },
       }),
+      providesTags: ['Challan'],
     }),
 
     // Get challan by ID
@@ -64,6 +70,7 @@ export const challanApi = baseApi.injectEndpoints({
         url: `/challans/bpo/${bpoId}/challans`,
         method: 'GET',
       }),
+      providesTags: ['Challan'],
     }),
 
     // Create challan
@@ -73,6 +80,7 @@ export const challanApi = baseApi.injectEndpoints({
         method: 'POST',
         body: challanData,
       }),
+      invalidatesTags: ['Challan', 'Inventory', 'Quotation', 'Bill', 'Statistics'],
     }),
 
     // Mark BPO as dispatched (creates challan automatically)
@@ -82,6 +90,7 @@ export const challanApi = baseApi.injectEndpoints({
         method: 'POST',
         body: dispatchData,
       }),
+      invalidatesTags: ['Challan', 'Inventory', 'Quotation', 'Bill', 'Statistics'],
     }),
 
     // Update challan status
@@ -94,29 +103,17 @@ export const challanApi = baseApi.injectEndpoints({
         method: 'PUT',
         body: data,
       }),
+      invalidatesTags: ['Challan', 'Inventory', 'Quotation', 'Bill', 'Statistics'],
     }),
 
-    // // Download challan as PDF
-    // downloadChallanPDF: builder.mutation<
-    //   { success: boolean; url: string; filename: string },
-    //   string
-    // >({
-    //   query: (challanId) => ({
-    //     url: `/challans/${challanId}/download`,
-    //     method: 'GET',
-    //     responseHandler: async (response) => {
-    //       const blob = await response.blob();
-    //       const url = window.URL.createObjectURL(blob);
-    //       const contentDisposition = response.headers.get('content-disposition');
-    //       const filename = contentDisposition
-    //         ? contentDisposition.split('filename=')[1].replace(/"/g, '')
-    //         : `challan-${challanId}.pdf`;
-          
-    //       return { success: true, url, filename };
-    //     },
-    //     cache: 'no-cache',
-    //   }),
-    // }),
+    updateChallan: builder.mutation<Challan, { id: string; data: UpdateChallanDto }>({
+      query: ({ id, data }) => ({
+        url: `/challans/${id}`,
+        method: 'PUT',
+        body: data,
+      }),
+      invalidatesTags: ['Challan'],
+    }),
 
     // Get BPO details by ID
     getBPODetails: builder.query<BpoSummary, string>({
@@ -124,6 +121,7 @@ export const challanApi = baseApi.injectEndpoints({
         url: `/challans/bpo/${bpoId}/details`,
         method: 'GET',
       }),
+      providesTags: ['Challan'],
     }),
 
     // Check inventory availability for BPO
@@ -144,6 +142,7 @@ export const challanApi = baseApi.injectEndpoints({
         url: `/challans/bpo/${bpoId}/check-inventory`,
         method: 'GET',
       }),
+      providesTags: ['Challan'],
     }),
   }),
   overrideExisting: false,
@@ -158,7 +157,7 @@ export const {
   useCreateChallanMutation,
   useMarkAsDispatchedMutation,
   useUpdateChallanStatusMutation,
-  // useDownloadChallanPDFMutation,
+  useUpdateChallanMutation,
   useGetBPODetailsQuery,
   useCheckInventoryAvailabilityQuery,
   
@@ -172,7 +171,7 @@ export const {
     createChallan,
     markAsDispatched,
     updateChallanStatus,
-    // downloadChallanPDF,
+    updateChallan,
     getBPODetails,
     checkInventoryAvailability,
   },

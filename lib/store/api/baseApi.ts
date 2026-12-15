@@ -1,13 +1,12 @@
+import { apiBaseUrl } from '@/lib/api-base-url';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { RootState } from '../index'
 
 const baseQuery = fetchBaseQuery({
-  //baseUrl: 'https://middleman-backend.vercel.app',
-  //baseUrl: 'http://localhost:2000/api',
-  baseUrl:"https://genuine.inovate.it.com/api",
+  baseUrl: apiBaseUrl,
   prepareHeaders: (headers, { getState }) => {
     const token = (getState() as RootState).auth.accessToken
-    if (token) {
+    if (token && !headers.has('authorization')) {
       headers.set('authorization', `Bearer ${token}`)
     }
     return headers
@@ -51,6 +50,7 @@ const baseQueryWithReauth = async (args: any, api: any, extraOptions: any) => {
           url: '/auth/refresh',
           method: 'POST',
           body: { refreshToken },
+          headers: { authorization: `Bearer ${refreshToken}` },
         },
         api,
         extraOptions
