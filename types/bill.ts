@@ -2,6 +2,7 @@
 export interface BillItem {
   id: string;
   productDescription: string;
+  productCode?: string | null;
   packagingDescription?: string;
   quantity: number;
   unitPrice: number;
@@ -35,7 +36,14 @@ export interface Bill {
   totalAmount: number;
   taxAmount: number;
   dueAmount: number;
-  status: 'PENDING' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE';
+  status: 'PENDING' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED';
+  notes?: string;
+  companyName?: string | null;
+  companyAddress?: string | null;
+  companyContact?: string | null;
+  contactPersonName?: string | null;
+  poNumber?: string | null;
+  poDate?: string | null;
   createdAt: string;
   updatedAt: string;
   buyerPOId: string;
@@ -69,9 +77,12 @@ export interface CreateBillRequest {
   code: string;
   vendorNo: string;
   billDate?: string;
+  notes?: string;
+  requestId?: string;
 }
 
 export interface AddPaymentRequest {
+  requestId?: string;
   amount: number;
   paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'CHEQUE' | 'CARD';
   reference?: string;
@@ -82,7 +93,7 @@ export interface BillSearchParams {
   page?: number;
   limit?: number;
   search?: string;
-  status?: 'PENDING' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE';
+  status?: 'PENDING' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED';
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
@@ -116,6 +127,7 @@ export interface AvailableBuyerPO {
   canCreateBill: boolean;
   quotation: {
     totalAmount: number;
+    taxAmount?: number;
     companyName: string;
     companyContact?: string;
     items: Array<{

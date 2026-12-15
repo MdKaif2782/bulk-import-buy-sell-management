@@ -4,6 +4,14 @@ export interface Challan {
   challanNumber: string;
   status: ChallanStatus;
   dispatchDate?: string | null;
+  deliveryAddress?: string | null;
+  companyName?: string | null;
+  companyContact?: string | null;
+  contactPersonName?: string | null;
+  stockApplied?: boolean;
+  transportDetails?: string | null;
+  recipientName?: string | null;
+  notes?: string | null;
   deliveryDate?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -19,6 +27,9 @@ export interface ChallanItem {
   quantity: number;
   challanId: string;
   inventoryId: string;
+  productName?: string;
+  productCode?: string;
+  orderedQuantity?: number | null;
   inventory?: Inventory;
 }
 
@@ -117,6 +128,8 @@ export interface BpoSummary {
     productCode: string;
     orderedQuantity: number;
     availableQuantity: number;
+    dispatchedQuantity?: number;
+    remainingQuantity?: number;
     unitPrice: number;
   }>;
 }
@@ -148,6 +161,8 @@ export interface PendingBPO {
     productCode: string;
     orderedQuantity: number;
     availableQuantity: number;
+    dispatchedQuantity?: number;
+    remainingQuantity?: number;
     unitPrice: number;
   }>;
 }
@@ -158,7 +173,8 @@ export enum ChallanStatus {
   DISPATCHED = 'DISPATCHED',
   DELIVERED = 'DELIVERED',
   RETURNED = 'RETURNED',
-  REJECTED = 'REJECTED'
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED'
 }
 
 export enum QuotationStatus {
@@ -176,22 +192,31 @@ export enum BillStatus {
 }
 
 // Request DTOs
-export interface CreateChallanDto {
-  buyerPurchaseOrderId: string;
+export interface UpdateChallanDto {
+  deliveryAddress?: string;
+  transportDetails?: string;
+  notes?: string;
   items: Array<{
     inventoryId: string;
     quantity: number;
   }>;
   dispatchDate?: string;
   deliveryDate?: string;
+}
+
+export interface CreateChallanDto extends UpdateChallanDto {
+  buyerPurchaseOrderId: string;
+  requestId?: string;
   status?: 'DRAFT' | 'DISPATCHED';
 }
 
 export interface UpdateChallanStatusDto {
   status: ChallanStatus;
+  recipientName?: string;
 }
 
 export interface DispatchBPODto {
+  requestId?: string;
   buyerPurchaseOrderId: string;
   status?: 'DISPATCHED';
 }
@@ -203,6 +228,8 @@ export interface GetChallansQueryParams {
   search?: string;
   startDate?: string;
   endDate?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
 }
 
 // Response types
@@ -219,7 +246,7 @@ export interface ApiResponse<T> {
 }
 
 export interface PaginatedResponse<T> {
-  items: T[];
+  data: T[];
   meta: {
     page: number;
     limit: number;

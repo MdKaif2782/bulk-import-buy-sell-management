@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -10,19 +10,14 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   useGetPendingBPOsQuery, 
   useGetDispatchSummaryQuery, 
-  useGetAllChallansQuery,
-  useMarkAsDispatchedMutation,
-  useUpdateChallanStatusMutation,
-  useCreateChallanMutation
+  useGetAllChallansQuery
 } from '@/lib/store/api/challanApi'
 import { format } from 'date-fns';
 import { 
-  Loader2, 
   Package, 
   Truck, 
   CheckCircle, 
   AlertCircle,
-  Download,
   RefreshCw,
   Plus,
   Eye
@@ -40,7 +35,6 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -56,10 +50,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ChallanStatus, CreateChallanDto } from '@/types/challan';
-import { Toaster } from '@/components/ui/sonner';
+import { Challan, ChallanStatus, PendingBPO } from '@/types/challan';
 import { Sidebar } from '@/components/sidebar';
-import { toast } from 'sonner';
+import { useAuth } from '@/hooks/useAuth';
+import { ChallanDialog } from '@/components/challan-dialog';
+import { ChallanDetailsDialog } from '@/components/challan-details-dialog';
 
 // BDT Currency formatter
 const formatBDT = (amount: number) => {
@@ -72,70 +67,38 @@ const formatBDT = (amount: number) => {
 };
 
 export default function ChallansPage() {
-  const [activeTab, setActiveTab] = useState('pending');
-  const [selectedBPO, setSelectedBPO] = useState<string | null>(null);
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  
-  // API Calls
-  const { 
-    data: pendingBPOs, 
-    isLoading: pendingLoading, 
-    refetch: refetchPending 
-  } = useGetPendingBPOsQuery();
-  
-  const { 
-    data: dispatchSummary, 
-    isLoading: summaryLoading 
-  } = useGetDispatchSummaryQuery();
-  
-  const { 
-    data: challans, 
-    isLoading: challansLoading,
-    refetch: refetchChallans
-  } = useGetAllChallansQuery({
-    page: 1,
+  const { hasRole } = useAuth();
+  const canManage = hasRole('MANAGER');
+  const [search, setSearch] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('search') ?? '');
+  const [selectedChallan, setSelectedChallan] = useState(() => typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('challan') ?? undefined);
+  const [activeTab, setActiveTab] = useState(search || selectedChallan ? 'challans' : 'pending');
+  const [statusFilter, setStatusFilter] = useState<ChallanStatus | 'ALL'>('ALL');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(1);
+  const [selectedOrder, setSelectedOrder] = useState<PendingBPO>();
+  const [viewingOrderId, setViewingOrderId] = useState<string>();
+  const [editingChallan, setEditingChallan] = useState<Challan>();
+
+  const { data: pendingBPOs, isLoading: pendingLoading, isError: pendingError, refetch: refetchPending } = useGetPendingBPOsQuery();
+  const { data: dispatchSummary, isLoading: summaryLoading, refetch: refetchSummary } = useGetDispatchSummaryQuery();
+  const { data: challanResult, isFetching: challansLoading, isError: challansError, refetch: refetchChallans } = useGetAllChallansQuery({
+    page,
     limit: 20,
+    search: search.trim() || undefined,
+    status: statusFilter === 'ALL' ? undefined : statusFilter,
+    sortBy: 'createdAt',
+    sortOrder,
   });
-  
-  const [markAsDispatched, { isLoading: dispatching }] = useMarkAsDispatchedMutation();
-  const [updateChallanStatus] = useUpdateChallanStatusMutation();
-  const [createChallan, { isLoading: creating }] = useCreateChallanMutation();
-const handleMarkAsDispatched = async (bpoId: string) => {
-  try {
-    await markAsDispatched({ buyerPurchaseOrderId: bpoId }).unwrap();
-    toast.success('BPO marked as dispatched successfully');
-    refetchPending();
-    refetchChallans();
-  } catch (error) {
-    toast.error('Failed to mark as dispatched');
-  }
-};
 
-const handleCreateChallan = async (data: CreateChallanDto) => {
-  try {
-    await createChallan(data).unwrap();
-    toast.success('Challan created successfully');
-    setSelectedBPO(null); // Close the dialog
-    refetchPending();
-    refetchChallans();
-  } catch (error: any) {
-    toast.error(error?.data?.message || 'Failed to create challan');
-  }
-};
+  const challans = Array.isArray(challanResult) ? challanResult : challanResult?.data;
+  const pagination = !Array.isArray(challanResult) ? challanResult?.meta : undefined;
 
-const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
-  try {
-    await updateChallanStatus({ id: challanId, data: { status } }).unwrap();
-    toast.success('Challan status updated successfully');
-    refetchChallans();
-  } catch (error: any) {
-    toast.error(error?.data?.message || 'Failed to update status');
-  }
-};
-
-  useEffect(()=>{
-    console.log(pendingBPOs)
-  },[pendingBPOs])
+  const showSaved = (id: string) => {
+    setSelectedOrder(undefined);
+    setEditingChallan(undefined);
+    setSelectedChallan(id);
+    setActiveTab('challans');
+  };
 
   return (
         <div className="flex min-h-screen bg-background">
@@ -154,6 +117,7 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
             onClick={() => {
               refetchPending();
               refetchChallans();
+              refetchSummary();
             }}
           >
             <RefreshCw className="h-4 w-4 mr-2" />
@@ -265,6 +229,8 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                     </div>
                   ))}
                 </div>
+              ) : pendingError ? (
+                <p role="alert" className="text-sm text-destructive">Unable to load pending purchase orders.</p>
               ) : pendingBPOs && pendingBPOs.length > 0 ? (
                 <ScrollArea className="h-[600px]">
                   <Table>
@@ -308,7 +274,7 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                           </TableCell>
                           <TableCell>
                             <div className="flex gap-2">
-                              <Dialog>
+                              <Dialog open={viewingOrderId === bpo.id} onOpenChange={(open) => setViewingOrderId(open ? bpo.id : undefined)}>
                                 <DialogTrigger asChild>
                                   <Button size="sm" variant="outline">
                                     <Eye className="h-4 w-4 mr-1" />
@@ -331,7 +297,7 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                                         </div>
                                       </div>
                                       <div>
-                                        <Label>Remaining to Dispatch</Label>
+                                        <Label>Available to Allocate</Label>
                                         <div className="text-lg font-semibold">
                                           {bpo.remainingQuantity} items
                                         </div>
@@ -367,7 +333,7 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                                               <TableCell>
                                                 <Badge 
                                                   variant={
-                                                    item.availableQuantity >= item.orderedQuantity 
+                                                    item.availableQuantity >= (item.remainingQuantity ?? item.orderedQuantity)
                                                       ? "outline" 
                                                       : "destructive"
                                                   }
@@ -377,7 +343,7 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                                               </TableCell>
                                               <TableCell>{formatBDT(item.unitPrice)}</TableCell>
                                               <TableCell>
-                                                {item.availableQuantity >= item.orderedQuantity ? (
+                                                {item.availableQuantity >= (item.remainingQuantity ?? item.orderedQuantity) ? (
                                                   <Badge variant="outline" className="bg-green-50 text-green-700">
                                                     In Stock
                                                   </Badge>
@@ -393,30 +359,11 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                                       </Table>
                                     </div>
                                   </div>
-                                  <DialogFooter className="gap-2">
-                                    <Button
-                                      variant="outline"
-                                      onClick={() => setSelectedBPO(bpo.id)}
-                                    >
-                                      Create Partial Challan
-                                    </Button>
-                                    <Button
-                                      onClick={() => handleMarkAsDispatched(bpo.id)}
-                                      disabled={dispatching}
-                                    >
-                                      {dispatching ? (
-                                        <>
-                                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                          Dispatching...
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Truck className="h-4 w-4 mr-2" />
-                                          Mark as Dispatched
-                                        </>
-                                      )}
-                                    </Button>
-                                  </DialogFooter>
+                                  {canManage && (
+                                    <DialogFooter>
+                                      <Button onClick={() => { setViewingOrderId(undefined); setSelectedOrder(bpo); }}>Create Challan</Button>
+                                    </DialogFooter>
+                                  )}
                                 </DialogContent>
                               </Dialog>
                             </div>
@@ -430,7 +377,7 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    No pending purchase orders found. All BPOs have been dispatched.
+                    No purchase orders have quantities available for a new challan.
                   </AlertDescription>
                 </Alert>
               )}
@@ -441,30 +388,43 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
         {/* All Challans Tab */}
         <TabsContent value="challans" className="space-y-4">
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="gap-4">
               <div>
                 <CardTitle>All Challans</CardTitle>
-                <CardDescription>
-                  View and manage all delivery challans
-                </CardDescription>
+                <CardDescription>View delivery challans and track their status.</CardDescription>
               </div>
-              <div className="flex gap-2">
-                <Select defaultValue="ALL">
-                  <SelectTrigger className="w-[180px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  aria-label="Search challans"
+                  placeholder="Search challan, purchase order, or company"
+                  className="w-full sm:max-w-xs"
+                  value={search}
+                  onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+                />
+                <Select value={statusFilter} onValueChange={(value: ChallanStatus | 'ALL') => { setStatusFilter(value); setPage(1); }}>
+                  <SelectTrigger aria-label="Filter challans by status">
                     <SelectValue placeholder="Filter by status" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="ALL">All Status</SelectItem>
-                    <SelectItem value="DRAFT">Draft</SelectItem>
-                    <SelectItem value="DISPATCHED">Dispatched</SelectItem>
-                    <SelectItem value="DELIVERED">Delivered</SelectItem>
-                    <SelectItem value="RETURNED">Returned</SelectItem>
+                    <SelectItem value="ALL">All Statuses</SelectItem>
+                    {Object.values(ChallanStatus).map((status) => (
+                      <SelectItem key={status} value={status}>{status.charAt(0) + status.slice(1).toLowerCase()}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-                <Button>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Challan
-                </Button>
+                <Select value={sortOrder} onValueChange={(value: 'asc' | 'desc') => { setSortOrder(value); setPage(1); }}>
+                  <SelectTrigger aria-label="Sort challans by date"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="desc">Newest first</SelectItem>
+                    <SelectItem value="asc">Oldest first</SelectItem>
+                  </SelectContent>
+                </Select>
+                {canManage && (
+                  <Button onClick={() => setActiveTab('pending')}>
+                    <Plus className="h-4 w-4" />
+                    Create Challan
+                  </Button>
+                )}
               </div>
             </CardHeader>
             <CardContent>
@@ -474,6 +434,8 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                     <Skeleton key={i} className="h-20 w-full" />
                   ))}
                 </div>
+              ) : challansError ? (
+                <p role="alert" className="text-sm text-destructive">Unable to load challans.</p>
               ) : challans && challans.length > 0 ? (
                 <ScrollArea className="h-[600px]">
                   <Table>
@@ -522,121 +484,10 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                             {challan.items?.length || 0} item{(challan.items?.length || 0) !== 1 ? 's' : ''}
                           </TableCell>
                           <TableCell>
-                            <div className="flex gap-2">
-                              <Dialog>
-                                <DialogTrigger asChild>
-                                  <Button size="sm" variant="outline">
-                                    <Eye className="h-4 w-4" />
-                                  </Button>
-                                </DialogTrigger>
-                                <DialogContent className="!max-w-[75vw] max-h-[80vh] overflow-y-auto">
-                                  <DialogHeader>
-                                    <DialogTitle>Challan Details</DialogTitle>
-                                    <DialogDescription>
-                                      {challan.challanNumber}
-                                    </DialogDescription>
-                                  </DialogHeader>
-                                  <div className="space-y-4">
-                                    <div className="grid grid-cols-2 gap-4">
-                                      <div>
-                                        <Label>Challan Number</Label>
-                                        <div className="text-lg font-semibold">
-                                          {challan.challanNumber}
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <Label>Status</Label>
-                                        <div>
-                                          <Badge 
-                                            variant={
-                                              challan.status === 'DELIVERED' ? 'default' :
-                                              challan.status === 'DISPATCHED' ? 'secondary' :
-                                              challan.status === 'RETURNED' ? 'destructive' :
-                                              'outline'
-                                            }
-                                          >
-                                            {challan.status}
-                                          </Badge>
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <Label>Dispatch Date</Label>
-                                        <div>
-                                          {challan.dispatchDate 
-                                            ? format(new Date(challan.dispatchDate), 'PPP')
-                                            : 'Not dispatched'
-                                          }
-                                        </div>
-                                      </div>
-                                      <div>
-                                        <Label>Delivery Date</Label>
-                                        <div>
-                                          {challan.deliveryDate 
-                                            ? format(new Date(challan.deliveryDate), 'PPP')
-                                            : 'Not delivered'
-                                          }
-                                        </div>
-                                      </div>
-                                    </div>
-                                    
-                                    {challan.items && challan.items.length > 0 && (
-                                      <>
-                                        <Separator />
-                                        <div>
-                                          <Label>Items</Label>
-                                          <Table>
-                                            <TableHeader>
-                                              <TableRow>
-                                                <TableHead>Product</TableHead>
-                                                <TableHead>Quantity</TableHead>
-                                                <TableHead>Product Code</TableHead>
-                                              </TableRow>
-                                            </TableHeader>
-                                            <TableBody>
-                                              {challan.items.map((item) => (
-                                                <TableRow key={item.id}>
-                                                  <TableCell>
-                                                    {item.inventory?.productName || 'N/A'}
-                                                  </TableCell>
-                                                  <TableCell>{item.quantity}</TableCell>
-                                                  <TableCell>
-                                                    {item.inventory?.productCode || 'N/A'}
-                                                  </TableCell>
-                                                </TableRow>
-                                              ))}
-                                            </TableBody>
-                                          </Table>
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                  <DialogFooter className="gap-2">
-                                    <Button variant="outline" onClick={() => {
-                                      const pdfUrl = `https://genuine.inovate.it.com/api/challans/${challan.id}/pdf`;
-                                      window.open(pdfUrl, '_blank');
-                                      toast.success("Challan PDF will open in a new tab.");
-                                    }}>
-                                      <Download className="h-4 w-4 mr-2" />
-                                      Download PDF
-                                    </Button>
-                                    {challan.status === 'DISPATCHED' && (
-                                      <Button
-                                        onClick={() => handleStatusUpdate(challan.id, ChallanStatus.DELIVERED)}
-                                      >
-                                        Mark as Delivered
-                                      </Button>
-                                    )}
-                                    {challan.status === 'DRAFT' && (
-                                      <Button
-                                        onClick={() => handleStatusUpdate(challan.id, ChallanStatus.DISPATCHED)}
-                                      >
-                                        Mark as Dispatched
-                                      </Button>
-                                    )}
-                                  </DialogFooter>
-                                </DialogContent>
-                              </Dialog>
-                            </div>
+                            <Button size="sm" variant="outline" aria-label={`View ${challan.challanNumber}`} onClick={() => setSelectedChallan(challan.id)}>
+                              <Eye className="h-4 w-4" />
+                              View
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -650,6 +501,13 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
                     No challans found. Create a challan from pending BPOs.
                   </AlertDescription>
                 </Alert>
+              )}
+              {pagination && pagination.totalPages > 1 && (
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                  <span className="px-4 text-sm text-muted-foreground">Page {page} of {pagination.totalPages}</span>
+                  <Button variant="outline" disabled={page >= pagination.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -822,222 +680,24 @@ const handleStatusUpdate = async (challanId: string, status: ChallanStatus) => {
         </TabsContent>
       </Tabs>
 
-      {/* Create Challan Dialog */}
-      {selectedBPO && (
-        <CreateChallanDialog
-          open={!!selectedBPO}
-          onOpenChange={() => setSelectedBPO(null)}
-          bpoId={selectedBPO}
-          onCreate={handleCreateChallan}
-          isLoading={creating}
+      {selectedOrder && (
+        <ChallanDialog key={selectedOrder.id} order={selectedOrder} onClose={() => setSelectedOrder(undefined)} onSaved={showSaved} />
+      )}
+      {editingChallan && (
+        <ChallanDialog key={editingChallan.id} draft={editingChallan} onClose={() => showSaved(editingChallan.id)} onSaved={showSaved} />
+      )}
+      {selectedChallan && (
+        <ChallanDetailsDialog
+          key={selectedChallan}
+          id={selectedChallan}
+          onClose={() => setSelectedChallan(undefined)}
+          onEdit={canManage ? (challan) => {
+            setSelectedChallan(undefined);
+            setEditingChallan(challan);
+          } : undefined}
         />
       )}
     </div>
     </div>
-  );
-}
-
-// Create Challan Dialog Component
-interface CreateChallanDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  bpoId: string;
-  onCreate: (data: CreateChallanDto) => void;
-  isLoading: boolean;
-}
-
-function CreateChallanDialog({ 
-  open, 
-  onOpenChange, 
-  bpoId, 
-  onCreate, 
-  isLoading 
-}: CreateChallanDialogProps) {
-  const { data: bpoDetails } = useGetPendingBPOsQuery();
-  const [items, setItems] = useState<Array<{ inventoryId: string; quantity: number }>>([]);
-  
-  const currentBPO = bpoDetails?.find(bpo => bpo.id === bpoId);
-  
-const handleItemChange = (inventoryId: string, quantity: number) => {
-  setItems(prev =>
-    prev.map(item =>
-      item.inventoryId === inventoryId
-        ? { ...item, quantity: Math.max(0, quantity), touched: true }
-        : item
-    )
-  );
-};
-
-
-  const handleSubmit = () => {
-    const filteredItems = items.filter(item => item.quantity > 0);
-    if (filteredItems.length === 0) {
-      toast.error('Please add at least one item to dispatch');
-      return;
-    }
-
-    onCreate({
-      buyerPurchaseOrderId: bpoId,
-      items: filteredItems,
-      status: 'DISPATCHED',
-      dispatchDate: new Date().toISOString(),
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="!max-w-[75vw] max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Create Challan</DialogTitle>
-          <DialogDescription>
-            Dispatch items from purchase order: {currentBPO?.poNumber}
-          </DialogDescription>
-        </DialogHeader>
-        
-        {currentBPO && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>Company</Label>
-                <div className="text-lg font-semibold">{currentBPO.companyName}</div>
-              </div>
-              <div>
-                <Label>Total Ordered</Label>
-                <div className="text-lg font-semibold">{currentBPO.totalQuantity} items</div>
-              </div>
-            </div>
-
-            <Separator />
-
-            <div>
-              <Label>Select Items to Dispatch</Label>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Ordered</TableHead>
-                    <TableHead>Available</TableHead>
-                    <TableHead>Already Dispatched</TableHead>
-                    <TableHead>Dispatch Quantity</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {currentBPO.items.map((item) => {
-                    const alreadyDispatched = currentBPO.dispatchedQuantity;
-                    const remaining = item.orderedQuantity - alreadyDispatched;
-                    const selectedItem = items.find(i => i.inventoryId === item.inventoryId);
-                    
-                    const ensureItemInitialized = (inventoryId: string, quantity: number) => {
-  setItems(prev => {
-    if (prev.some(i => i.inventoryId === inventoryId)) return prev;
-    return [...prev, { inventoryId, quantity }];
-  });
-};
-
-
-                    const getDefaultQuantity = (item: any) => {
-  const alreadyDispatched = currentBPO?.dispatchedQuantity ?? 0;
-  const remaining = item.orderedQuantity - alreadyDispatched;
-  return Math.min(remaining, item.availableQuantity);
-};
-
-
-                    return (
-                      <TableRow key={item.inventoryId}>
-                        <TableCell>
-                          <div>
-                            <div className="font-medium">{item.productName}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {item.productCode}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>{item.orderedQuantity}</TableCell>
-                        <TableCell>
-                          <Badge 
-                            variant={
-                              item.availableQuantity >= remaining 
-                                ? "outline" 
-                                : "destructive"
-                            }
-                          >
-                            {item.availableQuantity}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>{alreadyDispatched}</TableCell>
-<TableCell>
-  {(() => {
-    const defaultQty = getDefaultQuantity(item);
-    const selectedItem = items.find(i => i.inventoryId === item.inventoryId);
-
-    // initialize once
-    if (!selectedItem) {
-      ensureItemInitialized(item.inventoryId, defaultQty);
-    }
-
-    return (
-      <>
-        <Input
-          type="number"
-          min={0}
-          max={defaultQty}
-          value={selectedItem?.quantity ?? defaultQty}
-          onChange={(e) =>
-            handleItemChange(
-              item.inventoryId,
-              parseInt(e.target.value) || 0
-            )
-          }
-          className="w-24"
-        />
-        <div className="text-xs text-muted-foreground mt-1">
-          Max: {defaultQty}
-        </div>
-      </>
-    );
-  })()}
-</TableCell>
-
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            <Separator />
-
-            <div className="space-y-4">
-              <Label>Notes (Optional)</Label>
-              <Textarea placeholder="Add any special instructions or notes for this dispatch..." />
-              
-              <div className="flex justify-between items-center">
-                <div className="text-sm text-muted-foreground">
-                  Total items to dispatch: {items.reduce((sum, item) => sum + item.quantity, 0)}
-                </div>
-                <div className="space-x-2">
-                  <Button variant="outline" onClick={() => onOpenChange(false)}>
-                    Cancel
-                  </Button>
-                  <Button onClick={handleSubmit} disabled={isLoading}>
-                    {isLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Creating...
-                      </>
-                    ) : (
-                      <>
-                        <Truck className="h-4 w-4 mr-2" />
-                        Create Challan
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

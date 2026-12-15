@@ -35,7 +35,7 @@ export const billApi = baseApi.injectEndpoints({
         method: 'POST',
         body: data,
       }),
-      invalidatesTags: ['Bill'],
+      invalidatesTags: ['Bill', 'Order', 'OrderSummary', 'Statistics'],
     }),
 
     addPayment: builder.mutation<Bill, { id: string; data: AddPaymentRequest }>({
@@ -44,7 +44,16 @@ export const billApi = baseApi.injectEndpoints({
         method: 'POST',
         body: data,
       }),
-      invalidatesTags: ['Bill'],
+      invalidatesTags: ['Bill', 'Order', 'OrderSummary', 'Statistics'],
+    }),
+
+    cancelBill: builder.mutation<Bill, { id: string; reason: string }>({
+      query: ({ id, reason }) => ({
+        url: `/bills/${id}/cancel`,
+        method: 'POST',
+        body: { reason },
+      }),
+      invalidatesTags: ['Bill', 'Order', 'OrderSummary', 'Statistics'],
     }),
 
     getBillStats: builder.query<BillStats, void>({
@@ -87,6 +96,7 @@ export const {
   useGetBillQuery,
   useCreateBillMutation,
   useAddPaymentMutation,
+  useCancelBillMutation,
   useGetBillStatsQuery,
   useGetRecentBillsQuery,
   useGetAvailableBuyerPOsQuery,

@@ -1,9 +1,10 @@
+import { apiBaseUrl } from '@/lib/api-base-url';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 
 export const userApi = createApi({
   reducerPath: 'userApi',
   baseQuery: fetchBaseQuery({
-    baseUrl: 'https://middleman-backend.vercel.app',
+    baseUrl: apiBaseUrl,
     prepareHeaders: (headers, { getState }) => {
       const token = (getState() as any).auth.accessToken
       if (token) {

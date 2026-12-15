@@ -1,5 +1,6 @@
 "use client"
 
+import { apiBaseUrl } from '@/lib/api-base-url';
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
@@ -64,7 +65,7 @@ export default function QuotationsPage() {
   }
 
   const handleDownload = (quotation: Quotation) => {
-    const pdfUrl = `https://genuine.inovate.it.com/api/quotations/${quotation.id}/pdf`;
+    const pdfUrl = `${apiBaseUrl}/quotations/${quotation.id}/pdf`;
     window.open(pdfUrl, '_blank');
     toast({
       title: "Opening PDF",

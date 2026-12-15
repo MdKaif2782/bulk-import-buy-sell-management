@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useCreateBillMutation, useAddPaymentMutation } from '@/lib/store/api/billApi';
-import { AvailableBuyerPO } from '@/types/bill';
+import { useCreateBillMutation } from '@/lib/store/api/billApi';
+import { AvailableBuyerPO, Bill } from '@/types/bill';
 import { Calendar, Building, DollarSign } from 'lucide-react';
 import { format } from 'date-fns';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,18 +8,25 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
+import { documentError, useDocumentRequest } from '@/hooks/use-document-request';
 
 interface CreateBillDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   availablePOs: AvailableBuyerPO[];
+  onIssued: (bill: Bill) => void;
 }
 
 export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
   open,
   onOpenChange,
   availablePOs,
+  onIssued,
 }) => {
   const [selectedPO, setSelectedPO] = useState<AvailableBuyerPO | null>(null);
   const [vatRegNo, setVatRegNo] = useState('');
@@ -27,78 +34,52 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
   const [vendorNo, setVendorNo] = useState('');
   const [billDate, setBillDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   
-  // Payment fields
-  const [paymentAmount, setPaymentAmount] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER' | 'CHEQUE' | 'CARD'>('CASH');
-  const [paymentReference, setPaymentReference] = useState('');
-  const [paymentNotes, setPaymentNotes] = useState('');
+  const [notes, setNotes] = useState('');
+  const [createBill, { isLoading }] = useCreateBillMutation();
+  const { requestId, resetRequest } = useDocumentRequest();
 
-  const [createBill, { isLoading: creatingBill }] = useCreateBillMutation();
-  const [addPayment, { isLoading: addingPayment }] = useAddPaymentMutation();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedPO || isLoading) return;
 
-  const isLoading = creatingBill || addingPayment;
+    const data = {
+      buyerPOId: selectedPO.id,
+      vatRegNo: vatRegNo.trim(),
+      code: code.trim(),
+      vendorNo: vendorNo.trim(),
+      billDate,
+      notes: notes.trim() || undefined,
+    };
 
-  const handlePOSelect = (poId: string) => {
-    const po = availablePOs.find(p => p.id === poId);
-    setSelectedPO(po || null);
-    setPaymentAmount(po?.remainingAmount || 0);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!selectedPO) return;
+    if (!data.vatRegNo || !data.code || !data.vendorNo) {
+      toast.error('Enter the VAT registration number, code, and vendor number.');
+      return;
+    }
 
     try {
-      // Create the bill
-      const billResponse = await createBill({
-        buyerPOId: selectedPO.id,
-        vatRegNo,
-        code,
-        vendorNo,
-        billDate,
-      }).unwrap();
-
-      // Add the first payment
-      if (paymentAmount > 0) {
-        await addPayment({
-          id: billResponse.id,
-          data: {
-            amount: paymentAmount,
-            paymentMethod,
-            reference: paymentReference || undefined,
-            notes: paymentNotes || undefined,
-          },
-        }).unwrap();
-      }
-
-      // Reset form and close dialog
-      resetForm();
+      const bill = await createBill({ ...data, requestId: requestId(data) }).unwrap();
+      resetRequest();
+      setSelectedPO(null);
+      setVatRegNo('');
+      setCode('');
+      setVendorNo('');
+      setNotes('');
+      setBillDate(format(new Date(), 'yyyy-MM-dd'));
       onOpenChange(false);
+      onIssued(bill);
+      toast.success(`Bill ${bill.billNumber} issued.`);
     } catch (error) {
-      console.error('Failed to create bill:', error);
+      toast.error(documentError(error, 'Failed to issue bill.'));
     }
   };
 
-  const resetForm = () => {
-    setSelectedPO(null);
-    setVatRegNo('');
-    setCode('');
-    setVendorNo('');
-    setBillDate(format(new Date(), 'yyyy-MM-dd'));
-    setPaymentAmount(0);
-    setPaymentMethod('CASH');
-    setPaymentReference('');
-    setPaymentNotes('');
-  };
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !isLoading && onOpenChange(next)}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create New Bill</DialogTitle>
+          <DialogTitle>Issue Bill</DialogTitle>
           <DialogDescription>
-            Create a new bill and add the first payment for the selected purchase order.
+            Issue a bill for the selected purchase order. Payments can be recorded once the bill is issued.
           </DialogDescription>
         </DialogHeader>
 
@@ -110,8 +91,8 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="po">Purchase Order *</Label>
-                <Select value={selectedPO?.id || ''} onValueChange={handlePOSelect} required>
-                  <SelectTrigger>
+                <Select value={selectedPO?.id || ''} onValueChange={(id) => setSelectedPO(availablePOs.find((po) => po.id === id) ?? null)} required>
+                  <SelectTrigger id="po">
                     <SelectValue placeholder="Select PO" />
                   </SelectTrigger>
                   <SelectContent>
@@ -139,6 +120,7 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
                 <Label htmlFor="vatRegNo">VAT Registration No *</Label>
                 <Input
                   id="vatRegNo"
+                  maxLength={100}
                   type="text"
                   value={vatRegNo}
                   onChange={(e) => setVatRegNo(e.target.value)}
@@ -150,6 +132,7 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
                 <Label htmlFor="code">Code *</Label>
                 <Input
                   id="code"
+                  maxLength={100}
                   type="text"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
@@ -161,6 +144,7 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
                 <Label htmlFor="vendorNo">Vendor No *</Label>
                 <Input
                   id="vendorNo"
+                  maxLength={100}
                   type="text"
                   value={vendorNo}
                   onChange={(e) => setVendorNo(e.target.value)}
@@ -192,68 +176,29 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <DollarSign className="h-4 w-4 text-muted-foreground" />
-                    <span>Remaining: ৳{selectedPO.remainingAmount.toLocaleString()}</span>
+                    <span>Tax: ৳{Number(selectedPO.quotation.taxAmount ?? 0).toLocaleString()}</span>
                   </div>
                 </div>
+                <Table className="mt-3">
+                  <TableHeader><TableRow><TableHead>Product</TableHead><TableHead>Quantity</TableHead><TableHead>Unit price</TableHead><TableHead>Total</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {selectedPO.quotation.items.map((item) => (
+                      <TableRow key={item.id}>
+                        <TableCell>{item.inventory.productName}</TableCell>
+                        <TableCell>{item.quantity}</TableCell>
+                        <TableCell>৳{Number(item.unitPrice).toLocaleString()}</TableCell>
+                        <TableCell>৳{Number(item.totalPrice).toLocaleString()}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
           )}
 
-          {/* First Payment */}
-          <div className="space-y-4">
-            <h3 className="text-lg font-medium">Initial Payment</h3>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="paymentAmount">Payment Amount *</Label>
-                <Input
-                  id="paymentAmount"
-                  type="number"
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(Number(e.target.value))}
-                  min="0"
-                  max={selectedPO?.remainingAmount || 0}
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="paymentMethod">Payment Method *</Label>
-                <Select value={paymentMethod} onValueChange={(value: any) => setPaymentMethod(value)} required>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select method" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="CASH">Cash</SelectItem>
-                    <SelectItem value="BANK_TRANSFER">Bank Transfer</SelectItem>
-                    <SelectItem value="CHEQUE">Cheque</SelectItem>
-                    <SelectItem value="CARD">Card</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="reference">Reference</Label>
-                <Input
-                  id="reference"
-                  type="text"
-                  value={paymentReference}
-                  onChange={(e) => setPaymentReference(e.target.value)}
-                  placeholder="Transaction ID, cheque number, etc."
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="notes">Notes</Label>
-                <Input
-                  id="notes"
-                  type="text"
-                  value={paymentNotes}
-                  onChange={(e) => setPaymentNotes(e.target.value)}
-                  placeholder="Additional payment notes..."
-                />
-              </div>
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="bill-notes">Notes or terms</Label>
+            <Textarea id="bill-notes" maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </div>
 
           <DialogFooter>
@@ -261,6 +206,7 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
+              disabled={isLoading}
             >
               Cancel
             </Button>
@@ -268,7 +214,7 @@ export const CreateBillDialog: React.FC<CreateBillDialogProps> = ({
               type="submit"
               disabled={isLoading || !selectedPO}
             >
-              {isLoading ? 'Creating...' : 'Create Bill & Payment'}
+              {isLoading ? 'Issuing…' : 'Issue Bill'}
             </Button>
           </DialogFooter>
         </form>

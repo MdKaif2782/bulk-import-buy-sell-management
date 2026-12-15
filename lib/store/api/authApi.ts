@@ -1,12 +1,12 @@
+import { apiBaseUrl } from '@/lib/api-base-url';
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react'
 import { setCredentials, logOut, updateTokens } from '../slices/authSlice'
 
 const baseQuery = fetchBaseQuery({
-  baseUrl: 'https://genuine.inovate.it.com/api/auth',
-  //baseUrl: 'http://localhost:2000/api/auth',
+  baseUrl: `${apiBaseUrl}/auth`,
   prepareHeaders: (headers, { getState }) => {
     const token = (getState() as any).auth.accessToken
-    if (token) {
+    if (token && !headers.has('authorization')) {
       headers.set('authorization', `Bearer ${token}`)
     }
     return headers
@@ -25,6 +25,7 @@ const baseQueryWithReauth = async (args: any, api: any, extraOptions: any) => {
           url: '/refresh',
           method: 'POST',
           body: { refreshToken },
+          headers: { authorization: `Bearer ${refreshToken}` },
         },
         api,
         extraOptions
@@ -60,7 +61,6 @@ export const authApi = createApi({
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled
-          console.log(data)
           localStorage.setItem("accessToken",data.accessToken)
           localStorage.setItem("refreshToken",data.refreshToken)
           localStorage.setItem("role",data.role)
@@ -104,6 +104,7 @@ export const authApi = createApi({
         url: '/refresh',
         method: 'POST',
         body: { refreshToken },
+        headers: { authorization: `Bearer ${refreshToken}` },
       }),
     }),
   }),
